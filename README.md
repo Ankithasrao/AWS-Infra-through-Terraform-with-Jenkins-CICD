@@ -94,6 +94,8 @@ The project provisions an AWS EC2 instance using Terraform.
 ---
 Terraform dynamically retrieves the latest Ubuntu 24.04 AMI using a data source.
 
+<img width="1307" height="547" alt="Terraform-jen 4" src="https://github.com/user-attachments/assets/9c1547c9-3f77-4d0b-9a05-25d968a27737" />
+
 
 ### ⚙️ CI/CD Pipeline Workflow
 
@@ -177,6 +179,9 @@ backend "s3" {
 }
 ```
 
+<img width="1090" height="562" alt="Terraform-jen 6" src="https://github.com/user-attachments/assets/10c4aa6f-97f9-45d9-87c2-27c175a3a96b" />
+
+
 #### Benefits of Remote State
 
 * Centralized state management.
@@ -232,7 +237,7 @@ flowchart TD
 
 ### IAM role with permissions
 
-<img width="1007" height="342" alt="image" src="https://github.com/user-attachments/assets/a88b79eb-f529-423d-b759-498df81b9377" />
+<img width="976" height="745" alt="Terraform-jen 5" src="https://github.com/user-attachments/assets/9667bc2b-748b-432f-8360-f2a09cdfb462" />
 
 #### JenkinsTerraformEC2Policy
 ```
@@ -337,4 +342,128 @@ The output should show an assumed-role identity, confirming that the EC2 instanc
 
 ### Project Setup
 
+#### Step 1: Clone the Repository
 
+```
+git clone https://github.com/Ankithasrao/AWS-Infra-through-Terraform-with-Jenkins-CICD.git
+```
+
+```
+cd AWS-Infra-through-Terraform-with-Jenkins-CICD
+```
+#### Step 2: Configure AWS Authentication
+Ensure the Jenkins EC2 instance has an IAM role with the required permissions to manage AWS infrastructure and access the Terraform state bucket.
+```
+aws sts get-caller-identity
+```
+
+#### Step 3: Initialize Terraform
+```
+cd terraform
+terraform init
+```
+
+#### Step 4: Validate Configuration
+```
+terraform validate
+```
+
+#### Step 5: Check Formatting
+```
+terraform fmt -check -recursive
+```
+
+#### Step 6: Generate Terraform Plan
+```
+terraform plan
+```
+
+#### Step 7: Deploy Infrastructure
+```
+terraform apply
+```
+Review the execution plan and confirm the deployment when prompted.
+
+<img width="1052" height="815" alt="Terraform-jen 1" src="https://github.com/user-attachments/assets/264078a1-d608-42c5-acfe-6a0fb01eb8af" />
+
+
+<img width="727" height="757" alt="Terraform-jen 2" src="https://github.com/user-attachments/assets/695b5231-aea6-4741-b4dd-57326a4b0894" />
+
+
+### Jenkins Configuration
+#### Create a Jenkins Pipeline Job
+
+* Open the Jenkins Dashboard.
+* Click New Item.
+* Enter a project name.
+* Select Pipeline.
+* Configure Pipeline to use Pipeline script from SCM.
+* Select Git as the SCM.
+* Enter the GitHub repository URL.
+* Select the appropriate branch.
+* Set the Script Path to:
+  ```
+  Jenkinsfile
+  ```
+* Save the configuration.
+
+### GitHub Webhook Integration
+GitHub webhook integration allows Jenkins to automatically trigger the pipeline whenever changes are pushed to the repository.
+
+#### Configure GitHub Webhook
+* Open the GitHub repository.
+* Navigate to Settings → Webhooks.
+* Click Add webhook.
+* Enter the Jenkins webhook URL:
+  ```
+  http://<JENKINS_PUBLIC_IP>:8080/github-webhook/
+  ```
+* Select application/json as the content type.
+* Select the push event.
+* Save the webhook.
+Whenever a developer pushes changes to GitHub, Jenkins automatically triggers the CI/CD pipeline.
+
+<img width="977" height="542" alt="Terraform-jen 3" src="https://github.com/user-attachments/assets/f8c2ce1a-9b29-4627-98bb-7b9b9ae4e07a" />
+
+
+### Cleanup
+To destroy the infrastructure provisioned through Terraform:
+```
+terraform destroy
+```
+#### Note: Review the Terraform destruction plan carefully before confirming.Ensure that you are not destroying shared infrastructure or resources managed by other projects.
+
+
+### BONUS - Automated Infrastructure Drift Detection using Scheduled Jenkins Jobs
+
+#### Objective 
+Detect manual changes made directly in AWS that cause the actual infrastructure to differ from the Terraform configuration.
+
+##### For example:
+```
+Terraform Configuration
+Instance Type: t2.micro
+        |
+        |  Desired state
+        v
+       AWS EC2
+Instance Type: t2.small
+        |
+        v
+     DRIFT DETECTED 🚨
+```
+Jenkins will periodically execute Terraform's plan command and notify us if drift is detected.
+
+We will create a separate Jenkins job for drift detection rather than mixing it with our deployment pipeline.
+
+#### Drift detection Jenkinsfile
+We'll create a dedicated file in the repository:
+```
+Jenkinsfile.drift
+```
+Its logic will be:
+```
+
+```
+
+### ⚠️ Important design decision - This scheduled job will detect and report changes, but it will not execute terraform apply. If drift is detected, we'll review it and decide whether to revert the manual change or update the Terraform code.
