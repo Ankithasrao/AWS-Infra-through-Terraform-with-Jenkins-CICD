@@ -196,6 +196,145 @@ Before running the project, ensure the following tools are installed and configu
 * GitHub webhook configured with Jenkins
 
 
+## 🔐 IAM Role Configuration for Jenkins EC2
+
+Jenkins requires AWS permissions to provision and manage infrastructure through Terraform. Instead of storing AWS Access Keys and Secret Keys inside Jenkins, this project uses an **IAM Role attached to the Jenkins EC2 instance**.
+
+This approach follows AWS security best practices by using temporary credentials provided automatically through the EC2 instance metadata service.
+
+### Why IAM Role?
+
+When Jenkins executes Terraform commands such as `terraform plan` and `terraform apply`, Terraform needs permission to communicate with AWS APIs.
+
+An IAM role provides Jenkins with temporary AWS credentials automatically, eliminating the need to configure permanent access keys.
+
+### How It Works
+
+1. An IAM role is created with the required AWS permissions.
+2. The IAM role is attached to the Jenkins EC2 instance through an instance profile.
+3. Jenkins runs Terraform commands on the EC2 instance.
+4. Terraform uses the AWS provider to communicate with AWS.
+5. AWS automatically provides temporary credentials to the EC2 instance through the Instance Metadata Service (IMDS).
+6. Terraform uses these temporary credentials to provision and manage AWS resources.
+
+### Authentication Flow
+
+```mermaid
+flowchart TD
+    A[Jenkins Pipeline] --> B[Terraform]
+    B --> C[AWS Provider]
+    C --> D[EC2 Instance Metadata Service]
+    D --> E[IAM Role Attached to Jenkins EC2]
+    E --> F[Temporary AWS Credentials]
+    F --> G[AWS API]
+    G --> H[Infrastructure Provisioning]
+```
+
+### IAM role with permissions
+
+<img width="1007" height="342" alt="image" src="https://github.com/user-attachments/assets/a88b79eb-f529-423d-b759-498df81b9377" />
+
+#### JenkinsTerraformEC2Policy
+```
+{
+	"Version": "2012-10-17",
+	"Statement": [
+		{
+			"Effect": "Allow",
+			"Action": [
+				"ec2:DescribeImages",
+				"ec2:DescribeInstances",
+				"ec2:DescribeInstanceTypes",
+				"ec2:DescribeAvailabilityZones",
+				"ec2:DescribeRegions",
+				"ec2:DescribeVpcs",
+				"ec2:DescribeSubnets",
+				"ec2:DescribeSecurityGroups",
+				"ec2:DescribeNetworkInterfaces",
+				"ec2:DescribeVolumes",
+				"ec2:DescribeTags",
+				"ec2:DescribeInstanceCreditSpecifications",
+				"ec2:DescribeKeyPairs",
+				"ec2:RunInstances",
+				"ec2:TerminateInstances",
+				"ec2:DescribeInstanceAttribute",
+				"ec2:CreateTags",
+				"ec2:DeleteTags",
+				"ec2:StopInstances",
+				"ec2:StartInstances"
+			],
+			"Resource": "*"
+		}
+	]
+}
+```
+
+#### JenkinsTerraformS3StatePolicy
+```
+{
+	"Version": "2012-10-17",
+	"Statement": [
+		{
+			"Sid": "ListTerraformStateBucket",
+			"Effect": "Allow",
+			"Action": [
+				"s3:ListBucket"
+			],
+			"Resource": " **** arn ******",      // Attach your arn 
+			"Condition": {
+				"StringLike": {
+					"s3:prefix": [
+						"terraform/",
+						"terraform/*"
+					]
+				}
+			}
+		},
+		{
+			"Sid": "ManageTerraformState",
+			"Effect": "Allow",
+			"Action": [
+				"s3:GetObject",
+				"s3:PutObject"
+			],
+			"Resource": " ****** arn ******"      // arn of terraform statefile
+		},
+		{
+			"Sid": "ManageTerraformLockFile",
+			"Effect": "Allow",
+			"Action": [
+				"s3:GetObject",
+				"s3:PutObject",
+				"s3:DeleteObject"
+			],
+			"Resource": " ***** arn  ****** "      // arn of terraform tfstate.tflock file
+		}
+	]
+}
+```
+Permissions should follow the Principle of Least Privilege, granting only the permissions necessary for the pipeline to execute successfully.
+
+### Verify AWS Authentication
+
+To verify that Jenkins can authenticate with AWS, execute the following command on the Jenkins server:
+
+```
+aws sts get-caller-identity
+```
+
+#### Expected output:
+
+```
+{
+    "UserId": "ROLE_SESSION_ID",
+    "Account": "AWS_ACCOUNT_ID",
+    "Arn": "arn:aws:sts::AWS_ACCOUNT_ID:assumed-role/JenkinsEC2TerraformRole/SESSION_NAME"
+}
+```
+The output should show an assumed-role identity, confirming that the EC2 instance is using the attached IAM role.
+
+#### Important: Your actual IAM role name may differ from JenkinsEC2TerraformRole, use as per your project setup, Also, the IAM role must have both infrastructure permissions and S3 backend permissions. The role is not automatically granted access to AWS simply because it is attached to EC2. You have go to the EC2 instance and modify the IAM permissions.
+
 ### Project Setup
 
 
