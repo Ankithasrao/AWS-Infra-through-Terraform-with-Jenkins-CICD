@@ -434,7 +434,7 @@ terraform destroy
 #### Note: Review the Terraform destruction plan carefully before confirming.Ensure that you are not destroying shared infrastructure or resources managed by other projects.
 
 
-### BONUS - Automated Infrastructure Drift Detection using Scheduled Jenkins Jobs
+## BONUS - Automated Infrastructure Drift Detection using Scheduled Jenkins Jobs
 
 #### Objective 
 Detect manual changes made directly in AWS that cause the actual infrastructure to differ from the Terraform configuration.
@@ -463,7 +463,110 @@ Jenkinsfile.drift
 ```
 Its logic will be:
 ```
+pipeline {
+    agent any
 
+    environment {
+        AWS_DEFAULT_REGION = 'ap-south-1'
+        TF_IN_AUTOMATION  = 'true'
+    }
+
+    triggers {
+        cron('H 2 * * *')
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Terraform Init') {
+            steps {
+                sh 'terraform init -input=false'
+            }
+        }
+
+        stage('Drift Detection') {
+            steps {
+                script {
+                    def result = sh(
+                        script: 'terraform plan -input=false -detailed-exitcode',
+                        returnStatus: true
+                    )
+
+                    if (result == 0) {
+                        echo '✅ No infrastructure drift detected.'
+                    } else if (result == 2) {
+                        echo '🚨 Infrastructure drift or configuration changes detected!'
+                    } else {
+                        error('❌ Terraform plan failed. Check the logs.')
+                    }
+                }
+            }
+        }
+    }
+}
 ```
 
+Jenkins pipeline scheduling syntax that automatically triggers a pipeline at a specified time using a cron expression.
+```
+triggers {
+    cron('H 2 * * *')
+}
+```
+Automatically run this Jenkins pipeline once every day, sometime during the 2 AM hour.
+
+#### Understanding the five fields
+Traditional cron syntax contains five fields:
+```
+┌───────────── minute (0 - 59)
+│ ┌───────────── hour (0 - 23)
+│ │ ┌───────────── day of month (1 - 31)
+│ │ │ ┌───────────── month (1 - 12)
+│ │ │ │ ┌───────────── day of week (0 - 7)
+│ │ │ │ │
+│ │ │ │ │
+* * * * *
+```
+In standard Linux cron, you normally use numbers or * for the minute.
+
+Jenkins introduces H, which stands for Hash. Instead of every Jenkins job running at exactly the same minute, Jenkins calculates a consistent minute based on the job name.
+
+##### Important: H does not mean random time every day. It's generally a consistent hashed time for that job.
+
+#### Step 1: Create a new Jenkins job
+
+* Open your Jenkins dashboard.
+* Click New Item.
+* Enter the job name:
+  ```
+  Terraform-Drift-Detection
+  ```
+* Select Pipeline.
+* Click OK.
+
+#### Configure the job to use GitHub
+Pipeline script from SCM
+```
+https://github.com/YOUR_USERNAME/terraform-jenkins-aws-cicd.git
+```
+#### The most important setting is: Script Path: drift-detection/Jenkinsfile
+
+#### Save and run the job
+
+<img width="797" height="275" alt="Terraform-jen-drift 1" src="https://github.com/user-attachments/assets/c36f1c01-dc4f-4b92-b924-373ee1808b48" />
+
+
+<img width="1152" height="742" alt="Terraform-jen-drift 2" src="https://github.com/user-attachments/assets/75dadf85-e83d-4b73-b533-5e8c03ae5be0" />
+
 ### ⚠️ Important design decision - This scheduled job will detect and report changes, but it will not execute terraform apply. If drift is detected, we'll review it and decide whether to revert the manual change or update the Terraform code.
+
+
+### Future Enhancements 
+
+* Email notifications for pipeline success and failure.
+* Multi-environment deployment using Terraform workspaces.
+* Automated infrastructure cost optimization.
+* Integration with AWS CloudWatch monitoring.
